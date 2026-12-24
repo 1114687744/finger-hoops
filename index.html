@@ -100,11 +100,13 @@
     </div>
     <footer><span id="feedback" role="status">压中绿窗，完美出手必进。</span><span>绿窗外仍可进球，但需要瞄准篮筐并接近绿窗。</span></footer>
   </main>
+  <audio id="perfectSwish" src="perfect-swish.mp3" preload="auto" aria-hidden="true"></audio>
   <script>
     "use strict";
 
     const $ = id => document.getElementById(id);
     const court = $("court");
+    const perfectSwish = $("perfectSwish");
     const ctx = court.getContext("2d");
     const rim = {x: 676, y: 199};
     const origin = {x: 287, y: 422};
@@ -119,6 +121,22 @@
     let held = null, shot = null, marker = 0;
     let green, camera = null;
     let streak = 0, hot = false;
+    let soundPrepared = false;
+
+    function prepareSound() {
+      if (soundPrepared) return;
+      soundPrepared = true;
+      // 在点击开始时取得浏览器的播放许可，正式音效留到球穿网时。
+      perfectSwish.muted = true;
+      perfectSwish.play().then(() => {
+        perfectSwish.pause();
+        perfectSwish.currentTime = 0;
+      }, () => {
+        soundPrepared = false;
+      }).finally(() => {
+        perfectSwish.muted = false;
+      });
+    }
 
     function say(message, kind = "") {
       $("feedback").textContent = message;
@@ -153,6 +171,7 @@
     }
 
     function startRound() {
+      prepareSound();
       round = "active";
       deadline = performance.now() + duration;
       aim = rim.x;
@@ -350,6 +369,10 @@
       if (shot && flight >= .76 && !shot.resolved) {
         shot.resolved = true;
         if (shot.made) {
+          if (shot.perfect) {
+            perfectSwish.currentTime = 0;
+            perfectSwish.play().catch(() => {});
+          }
           score += 2;
           perfects += Number(shot.perfect);
           $("score").textContent = score;
