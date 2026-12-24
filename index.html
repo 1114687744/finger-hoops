@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#191c30">
+  <title>指尖投篮 · 30 秒罚球挑战</title>
+  <style>
+    :root{color-scheme:dark;--ink:#191c30;--panel:#242840;--line:#3e445e;--text:#f6f1e5;--muted:#bec4d9;--orange:#ffae63;--green:#a9f589}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--ink);color:var(--text);font-family:"Microsoft YaHei UI","PingFang SC",sans-serif}
+    main{max-width:1120px;margin:auto;padding:32px 24px 24px}
+    header{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:20px}
+    h1{margin:0 0 6px;font-size:clamp(32px,5vw,58px);line-height:1;letter-spacing:-.06em;font-weight:900}
+    header p,.hint,footer{margin:0;color:var(--muted);font-size:14px;line-height:1.65}
+    dl{display:flex;gap:0;margin:0;background:#111423;border:1px solid var(--line);border-radius:12px}
+    dl div{min-width:84px;padding:8px 15px;text-align:center}
+    dl div+div{border-left:1px solid var(--line)}
+    dt{font-size:12px;color:var(--muted)}
+    dd{margin:2px 0 0;font:700 clamp(24px,4vw,34px)/1.04 Consolas,monospace;font-variant-numeric:tabular-nums}
+    #clock.urgent{color:var(--orange)}
+    .arena{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#221e37}
+    canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+    .cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:14px;background:#191827a8}
+    .cover[hidden]{display:none}
+    .cover h2{margin:0;font-size:clamp(24px,5vw,54px);letter-spacing:-.045em;line-height:1.1}
+    .cover p{color:var(--text);margin:8px 0 16px;font-size:clamp(12px,2vw,15px)}
+    button{border:0;border-radius:9px;padding:10px 18px;min-height:44px;background:var(--orange);color:#2d1830;font:inherit;font-weight:800;cursor:pointer}
+    button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:-4px}
+    button:disabled{opacity:.54;cursor:default}
+    .controls{display:grid;grid-template-columns:1fr auto;gap:10px 20px;align-items:center;padding:14px 16px;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+    .meter-title{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;margin-bottom:8px}
+    .meter-title span{font-size:12px;color:var(--green)}
+    .meter-title #heat{color:var(--orange);margin-left:10px}
+    .meter[data-hot="true"] .zone{box-shadow:0 0 7px #ffae63;outline:1px solid var(--orange)}
+    .meter{position:relative;height:23px;margin:0 3px;background:#111423;border:1px solid #576282;border-radius:5px}
+    .zone{position:absolute;inset:0 auto 0 75%;width:10%;background:repeating-linear-gradient(130deg,#91de74 0 5px,#acfa8c 5px 10px);border-inline:2px solid #d5ffc2}
+    .needle{position:absolute;z-index:1;left:0;top:-4px;bottom:-4px;width:4px;border-radius:2px;transform:translateX(-50%);background:#fff;box-shadow:0 0 0 1px #101322}
+    .meter[data-green="true"]{border-color:var(--green);box-shadow:0 0 0 2px #a9f54345}
+    #shoot{min-width:121px;touch-action:none;user-select:none}
+    #shoot[data-held="true"]{background:var(--green)}
+    .controls .hint{grid-column:1/-1}
+    footer{display:flex;flex-wrap:wrap;gap:5px 16px;justify-content:space-between;margin-top:10px}
+    #feedback{min-width:13em;color:var(--text);font-weight:800}
+    #feedback[data-kind="green"]{color:var(--green)}
+    #feedback[data-kind="miss"]{color:var(--orange)}
+    .camera-controls{display:flex;align-items:center;gap:12px;margin-top:12px}
+    #cameraToggle{flex:none;border:1px solid #737d9d;background:#303651;color:var(--text);font-size:13px}
+    #cameraToggle[aria-pressed="true"]{border-color:var(--green)}
+    .camera-preview{position:absolute;top:12px;right:12px;width:min(23%,185px);overflow:hidden;border:1px solid #d1d7ee;border-radius:8px;background:#15192c;pointer-events:none}
+    .camera-preview video{display:block;width:100%;height:auto;transform:scaleX(-1)}
+    .hand-dot{position:absolute;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid #181d31;border-radius:50%;background:var(--green);box-shadow:0 0 0 1px #fff}
+    @media(max-width:620px){
+      main{padding:18px 12px}
+      header{align-items:center;gap:8px;margin-bottom:12px}
+      header p{font-size:12px}
+      dl div{min-width:53px;padding:6px 7px}
+      dt{font-size:10px}
+      .controls{padding:12px;column-gap:12px}
+      #shoot{min-width:0;padding-inline:11px;font-size:13px}
+      .controls .hint,footer{font-size:12px}
+      .camera-controls .hint{font-size:12px}
+      .camera-preview{top:6px;right:6px;width:26%}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>指尖投篮</h1><p>30 秒罚球挑战</p></div>
+      <dl aria-label="记分牌">
+        <div><dt>得分</dt><dd id="score">0</dd></div>
+        <div><dt>剩余秒数</dt><dd id="clock">30</dd></div>
+        <div><dt>绿窗命中</dt><dd id="perfects">0</dd></div>
+      </dl>
+    </header>
+    <div class="arena">
+      <canvas id="court" width="960" height="510" tabindex="0" aria-label="篮球场。移动鼠标或按方向键瞄准，按住空格蓄力，松开投篮。"></canvas>
+      <div class="cover" id="cover">
+        <h2 id="coverTitle">站上罚球线</h2>
+        <p id="coverText">看准绿窗，松手投篮。每进一球得 2 分。</p>
+        <button id="start" type="button">开始挑战</button>
+      </div>
+      <div class="camera-preview" id="cameraPreview" hidden>
+        <video id="cameraVideo" autoplay muted playsinline aria-label="镜像摄像头预览"></video>
+        <i class="hand-dot" id="handDot" hidden></i>
+      </div>
+    </div>
+    <div class="controls">
+      <div>
+        <div class="meter-title">投篮条 <span class="meter-label"><b id="heat" hidden>手感火热</b> <span>绿窗 · 完美出手</span></span></div>
+        <div class="meter" id="meter" aria-hidden="true"><i class="zone" id="zone"></i><i class="needle" id="needle"></i></div>
+      </div>
+      <button id="shoot" type="button" disabled>按住投篮</button>
+      <p class="hint">移动鼠标或按 ← → 瞄准；按住球场、投篮键或空格蓄力，松开出手。触屏可在球场按住并拖动瞄准。</p>
+    </div>
+    <div class="camera-controls">
+      <button id="cameraToggle" type="button" aria-pressed="false">开启手势</button>
+      <p id="cameraStatus" class="hint" role="status">手势玩法：移动食指瞄准，捏合拇指和食指蓄力，松手投篮。</p>
+    </div>
+    <footer><span id="feedback" role="status">压中绿窗，完美出手必进。</span><span>绿窗外仍可进球，但需要瞄准篮筐并接近绿窗。</span></footer>
+  </main>
+  <script>
+    "use strict";
+
+    const $ = id => document.getElementById(id);
+    const court = $("court");
+    const ctx = court.getContext("2d");
+    const rim = {x: 676, y: 199};
+    const origin = {x: 287, y: 422};
+    const aimRange = {min: 425, max: 858};
+    const handInput = "hand";
+    const visionRoot = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
+    const handModel = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+    const duration = 30000;
+    const sweep = 1060;
+    const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+    let round = "ready", deadline = 0, aim = rim.x, score = 0, perfects = 0;
+    let held = null, shot = null, marker = 0;
+    let green, camera = null;
+    let streak = 0, hot = false;
+
+    function say(message, kind = "") {
+      $("feedback").textContent = message;
+      $("feedback").dataset.kind = kind;
+    }
+
+    function setMeter(value, inGreen = value >= green.min && value <= green.max) {
+      $("needle").style.left = `${100 * value}%`;
+      $("meter").dataset.green = String(inGreen);
+    }
+
+    function randomExcept(min, max, previous) {
+      const excludesPrevious = previous >= min && previous <= max;
+      const value = min + Math.floor(Math.random() * (max - min + 1 - Number(excludesPrevious)));
+      return excludesPrevious && value >= previous ? value + 1 : value;
+    }
+
+    function setHot(value) {
+      hot = value;
+      $("heat").hidden = !value;
+      $("meter").dataset.hot = String(value);
+    }
+
+    function nextGreenWindow() {
+      const width = hot ? randomExcept(18, 22, green?.width) : randomExcept(8, 15, green?.width);
+      const start = randomExcept(75, 100 - width, green?.start);
+      green = {start, width, min: start / 100, max: (start + width) / 100};
+      $("zone").style.left = `${start}%`;
+      $("zone").style.width = `${width}%`;
+      marker = 0;
+      setMeter(0, false);
+    }
+
+    function startRound() {
+      round = "active";
+      deadline = performance.now() + duration;
+      aim = rim.x;
+      score = perfects = marker = 0;
+      streak = 0;
+      setHot(false);
+      held = shot = null;
+      $("score").textContent = "0";
+      $("perfects").textContent = "0";
+      $("clock").textContent = "30";
+      $("clock").classList.remove("urgent");
+      $("cover").hidden = true;
+      nextGreenWindow();
+      say("瞄准后按住蓄力，松手出球。");
+      court.focus({preventScroll:true});
+    }
+
+    function finishRound() {
+      if (round !== "active") return;
+      round = "finished";
+      cancelHold();
+      $("coverTitle").textContent = `${score} 分`;
+      $("coverText").textContent = `本轮结束 · 绿窗命中 ${perfects} 球`;
+      $("start").textContent = "再来一局";
+      $("cover").hidden = false;
+      $("start").focus({preventScroll:true});
+    }
+
+    function strength(time) {
+      const turn = ((time - held.since) / sweep) % 2;
+      return turn <= 1 ? turn : 2 - turn;
+    }
+
+    function hold(source) {
+      const now = performance.now();
+      if (round !== "active" || now >= deadline || held || shot) return false;
+      held = {source, since: now};
+      marker = 0;
+      $("shoot").dataset.held = "true";
+      $("shoot").textContent = "松手出球";
+      return true;
+    }
+
+    function cancelHold() {
+      held = null;
+      $("shoot").dataset.held = "false";
+      $("shoot").textContent = "按住投篮";
+    }
+
+    function release(source) {
+      if (held?.source !== source) return;
+      const now = performance.now();
+      const value = strength(now);
+      cancelHold();
+      if (now >= deadline) return;
+      setHot(false);
+      marker = value;
+      const perfect = value >= green.min && value <= green.max;
+      const timingOffset = value < green.min ? green.min - value : value - green.max;
+      const made = perfect || (timingOffset <= .065 && Math.abs(aim - rim.x) <= 42);
+      const missX = aim - rim.x + (value < green.min ? -1 : 1) * (40 + Math.max(0, timingOffset) * 130);
+      const targetX = made ? rim.x : rim.x + (missX < 0 ? -1 : 1) * clamp(Math.abs(missX), 53, 176);
+      shot = {since: now, perfect, made, targetX, resolved: false};
+      setMeter(value, perfect);
+      if (perfect) say("绿窗！完美出手。", "green");
+      else if (made) say("出手时机接近绿窗。");
+      else if (timingOffset <= .065) say("准星偏离篮筐。", "miss");
+      else say(value < green.min ? "出手偏早。" : "出手偏晚。", "miss");
+    }
+
+    function ballPosition(t) {
+      if (!shot) return origin;
+      // 抛物线在下降段经过篮筐高度，随后落到地板。
+      const cross = .76;
+      const gravity = 860;
+      const lift = (rim.y - origin.y - gravity * cross * cross) / cross;
+      return {
+        x: origin.x + (shot.targetX - origin.x) * Math.min(t / cross, 1.15),
+        y: origin.y + lift * t + gravity * t * t
+      };
+    }
+
+    function line(points, color, width = 2) {
+      ctx.beginPath();
+      points.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+
+    function ellipse(x, y, rx, ry, color, outline = 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+      if (outline) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = outline;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    }
+
+    const wall = ctx.createLinearGradient(0, 0, 0, 350);
+    wall.addColorStop(0, "#211d39");
+    wall.addColorStop(1, "#432949");
+    const floor = ctx.createLinearGradient(0, 344, 0, 510);
+    floor.addColorStop(0, "#a75850");
+    floor.addColorStop(1, "#d68965");
+
+    function drawCourt(t) {
+      ctx.fillStyle = wall;
+      ctx.fillRect(0, 0, 960, 510);
+      for (let n = 1; n < 9; n++) {
+        line([[n*114,0],[n*114,344]], "#ffffff13", 1);
+      }
+      ctx.fillStyle = "#14162b";
+      ctx.fillRect(0, 81, 960, 16);
+      ctx.fillRect(0, 322, 960, 27);
+      line([[0,96],[960,96]], "#72506a", 1);
+      line([[0,345],[960,345]], "#feb177", 4);
+      ctx.fillStyle = "#dca58f";
+      ctx.font = "700 118px 'Arial Black', Arial, sans-serif";
+      ctx.globalAlpha = .10;
+      ctx.fillText("FREE THROW", 54, 279);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = floor;
+      ctx.fillRect(0, 349, 960, 161);
+      for (let x = -210; x < 1200; x += 72) {
+        line([[480+(x-480)*.44,349],[x,510]], "#462b3c45", 1);
+      }
+      for (const y of [363,384,412,452,503]) line([[0,y],[960,y]], "#462b3c30", 1);
+      ellipse(479, 519, 300, 139, "#ffe2a9a3", 4);
+      line([[540,349],[435,497],[855,497],[827,349]], "#ffe2a9ae", 3);
+      ellipse(origin.x, 460, 49, 13, "#70394962");
+
+      line([[776,394],[776,134],[730,134]], "#27273c", 22);
+      ellipse(776, 397, 41, 8, "#783f47");
+      ctx.fillStyle = "#25293f";
+      ctx.fillRect(622, 103, 116, 91);
+      ctx.fillStyle = "#d2d9e9";
+      ctx.fillRect(628, 108, 104, 80);
+      ctx.fillStyle = "#6c7496";
+      ctx.fillRect(633, 113, 94, 70);
+      line([[654,182],[654,147],[707,147],[707,182]], "#fff1de", 3);
+      for (const x of [-26,-14,0,14,26]) {
+        line([[rim.x+x,rim.y+4],[rim.x+x*.72-5,rim.y+31]], "#ded6ea", 1.5);
+        line([[rim.x+x,rim.y+4],[rim.x+x*.72+5,rim.y+31]], "#ded6ea", 1.5);
+      }
+      ellipse(rim.x, rim.y+30, 18, 5, "#ded6ea", 1.5);
+      ellipse(rim.x, rim.y, 32, 8, "#ff8251", 5);
+
+      if (round === "active" && !shot) {
+        const onTarget = Math.abs(aim-rim.x) <= 42;
+        const targetColor = onTarget ? "#c1fb9b" : "#e2d5e5";
+        ctx.setLineDash([4, 8]);
+        line([[origin.x+11,origin.y-12],[aim,220]], "#e9daed75", 1);
+        ctx.setLineDash([]);
+        ellipse(aim, 216, 12, 12, targetColor, 2);
+        line([[aim-18,216],[aim-8,216]], targetColor, 2);
+        line([[aim+8,216],[aim+18,216]], targetColor, 2);
+      }
+
+      const ball = ballPosition(t);
+      if (!shot || ball.y < 520) {
+        const size = shot ? 23 - 8 * Math.min(t,1) : 23;
+        const shade = ctx.createRadialGradient(ball.x-size*.3,ball.y-size*.4,2,ball.x,ball.y,size);
+        shade.addColorStop(0,"#ffc57b");
+        shade.addColorStop(1,"#db6437");
+        if (shot?.perfect) ellipse(ball.x,ball.y,size+8,size+8,"#b3fb8947");
+        ellipse(ball.x,ball.y,size,size,shade);
+        ellipse(ball.x,ball.y,size,size,"#5f2e33",2);
+        line([[ball.x-size,ball.y],[ball.x+size,ball.y]],"#6c3634",2);
+        ellipse(ball.x,ball.y,size*.51,size,"#6c3634",2);
+      }
+      if (shot?.made && t > .72 && t < .85) {
+        ctx.beginPath();
+        ctx.ellipse(rim.x,rim.y,32,8,0,0,Math.PI);
+        ctx.strokeStyle="#ff8251";
+        ctx.lineWidth=5;
+        ctx.stroke();
+      }
+    }
+
+    function frame(time) {
+      const left = round === "active" ? Math.max(0, deadline - time) : 0;
+      if (round === "active") {
+        $("clock").textContent = Math.ceil(left / 1000);
+        $("clock").classList.toggle("urgent", left <= 5000);
+        if (!left && held) cancelHold();
+        setMeter(held ? strength(Math.max(held.since,time)) : marker);
+      }
+      let flight = shot ? Math.max(0, (time - shot.since) / 1000) : 0;
+      if (shot && flight >= .76 && !shot.resolved) {
+        shot.resolved = true;
+        if (shot.made) {
+          score += 2;
+          perfects += Number(shot.perfect);
+          $("score").textContent = score;
+          $("perfects").textContent = perfects;
+          const result = shot.perfect ? "完美命中 +2" : "命中 +2";
+          if (++streak === 3 && left) {
+            streak = 0;
+            setHot(true);
+            say(`${result} · 手感火热！下一球绿窗加宽。`, "green");
+          } else {
+            say(result, shot.perfect ? "green" : "");
+          }
+        } else {
+          streak = 0;
+          say("未进 · 再试一次", "miss");
+        }
+      }
+      if (flight >= 1.12) {
+        shot = null;
+        flight = 0;
+        if (left) nextGreenWindow();
+      }
+      if (round === "active" && !left && !shot) finishRound();
+      $("shoot").disabled = round !== "active" || !left || Boolean(shot);
+      drawCourt(flight);
+      requestAnimationFrame(frame);
+    }
+
+    function aimWithPointer(event) {
+      const box = court.getBoundingClientRect();
+      aim = clamp((event.clientX - box.left) * court.width / box.width, aimRange.min, aimRange.max);
+    }
+
+    function resetHand(session) {
+      if (held?.source === handInput) cancelHold();
+      session.pinched = null;
+      $("handDot").hidden = true;
+    }
+
+    function stopCamera(message) {
+      const session = camera;
+      if (!session) return;
+      camera = null;
+      resetHand(session);
+      cancelAnimationFrame(session.frame);
+      session.stream?.getTracks().forEach(track => track.stop());
+      $("cameraVideo").srcObject = null;
+      $("cameraPreview").hidden = true;
+      $("cameraToggle").textContent = "开启手势";
+      $("cameraToggle").setAttribute("aria-pressed", "false");
+      $("cameraStatus").textContent = message;
+      session.tracker?.close();
+    }
+
+    function trackHand(session, landmarks) {
+      if (!landmarks) {
+        resetHand(session);
+        $("cameraStatus").textContent = "未检测到手。把一只手放进画面，先张开拇指和食指。";
+        return;
+      }
+
+      const index = landmarks[8], thumb = landmarks[4], wrist = landmarks[0], knuckle = landmarks[9];
+      const video = $("cameraVideo");
+      const aspect = video.videoWidth / video.videoHeight;
+      const distance = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+      const palm = distance(wrist, knuckle);
+      if (!(palm > .015)) {
+        resetHand(session);
+        return;
+      }
+
+      const x = clamp(1 - index.x, 0, 1), y = clamp(index.y, 0, 1);
+      const dot = $("handDot");
+      dot.style.left = `${x * 100}%`;
+      dot.style.top = `${y * 100}%`;
+      dot.hidden = false;
+      if (round === "active" && !shot && (!held || held.source === handInput)) {
+        const target = aimRange.min + x * (aimRange.max - aimRange.min);
+        aim += (target - aim) * .33;
+      }
+
+      // 用手掌长度归一化指尖距离，进入和退出捏合采用不同阈值。
+      const gap = distance(index, thumb) / palm;
+      if (gap >= .58) {
+        if (session.pinched) release(handInput);
+        session.pinched = false;
+      } else if (gap <= .35 && session.pinched === false) {
+        session.pinched = true;
+        hold(handInput);
+      }
+      const status = session.pinched === null ? "请先张开拇指和食指。" :
+        held?.source === handInput ? "正在蓄力：指针进入绿窗时松手。" : "手势已就绪：移动食指瞄准，捏合蓄力。";
+      if ($("cameraStatus").textContent !== status) $("cameraStatus").textContent = status;
+    }
+
+    function cameraFrame(session, time) {
+      if (camera !== session) return;
+      const video = $("cameraVideo");
+      if (video.readyState >= 2 && video.currentTime !== session.lastVideoTime && time - session.lastFrame >= 30) {
+        session.lastVideoTime = video.currentTime;
+        session.lastFrame = time;
+        try {
+          trackHand(session, session.tracker.detectForVideo(video, time).landmarks[0]);
+        } catch {
+          stopCamera("手势识别已中断。可重新开启手势，或继续用鼠标、键盘和触屏。");
+          return;
+        }
+      }
+      session.frame = requestAnimationFrame(next => cameraFrame(session, next));
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        $("cameraStatus").textContent = "浏览器无法访问摄像头。请使用 localhost 或 HTTPS 打开，或继续用其他操作方式。";
+        return;
+      }
+      const session = {pinched: null, lastVideoTime: -1, lastFrame: -Infinity};
+      camera = session;
+      $("cameraToggle").textContent = "关闭手势";
+      $("cameraToggle").setAttribute("aria-pressed", "true");
+      $("cameraStatus").textContent = "正在请求摄像头权限…";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false, video: {facingMode: "user", width: {ideal: 640}, height: {ideal: 480}}
+        });
+        if (camera !== session) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        session.stream = stream;
+        stream.getVideoTracks()[0].addEventListener("ended", () => {
+          if (camera === session) stopCamera("摄像头已断开。可重新开启手势，或继续用其他操作方式。");
+        });
+        $("cameraVideo").srcObject = stream;
+        await $("cameraVideo").play();
+        if (camera !== session) return;
+        $("cameraPreview").hidden = false;
+        $("cameraStatus").textContent = "正在加载手势识别模型…";
+        const {FilesetResolver, HandLandmarker} = await import(`${visionRoot}/vision_bundle.mjs`);
+        if (camera !== session) return;
+        const files = await FilesetResolver.forVisionTasks(`${visionRoot}/wasm`);
+        if (camera !== session) return;
+        const tracker = await HandLandmarker.createFromOptions(files, {
+          baseOptions: {modelAssetPath: handModel}, runningMode: "VIDEO", numHands: 1
+        });
+        if (camera !== session) {
+          tracker.close();
+          return;
+        }
+        session.tracker = tracker;
+        $("cameraStatus").textContent = "请把张开的手放进画面。";
+        session.frame = requestAnimationFrame(time => cameraFrame(session, time));
+      } catch (error) {
+        if (camera !== session) return;
+        const reason = error.name === "NotAllowedError" ? "摄像头权限未开启。" :
+          error.name === "NotFoundError" ? "未找到摄像头。" :
+          error.name === "NotReadableError" ? "摄像头正在使用或无法启动。" : "未能启动手势识别，请检查网络和摄像头后重试。";
+        stopCamera(`${reason} 仍可用鼠标、键盘和触屏。`);
+      }
+    }
+
+    function bindPointer(element, changeAim) {
+      element.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || !hold(event.pointerId)) return;
+        if (changeAim) aimWithPointer(event);
+        event.preventDefault();
+        element.setPointerCapture(event.pointerId);
+      });
+      element.addEventListener("pointerup", event => release(event.pointerId));
+      for (const eventName of ["pointercancel","lostpointercapture"]) {
+        element.addEventListener(eventName, event => {
+          if (held?.source === event.pointerId) cancelHold();
+        });
+      }
+    }
+
+    bindPointer(court, true);
+    bindPointer($("shoot"), false);
+    court.addEventListener("pointermove", event => {
+      if (round === "active" && (!held || held.source === event.pointerId)) aimWithPointer(event);
+    });
+    $("start").addEventListener("click", startRound);
+    $("cameraToggle").addEventListener("click", () => {
+      if (camera) stopCamera("手势已关闭。可继续用鼠标、键盘和触屏。");
+      else startCamera();
+    });
+    window.addEventListener("keydown", event => {
+      if (round !== "active" || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        if (!event.repeat) hold("keyboard");
+      } else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+        event.preventDefault();
+        aim = clamp(aim + (event.code === "ArrowRight" ? 12 : -12), aimRange.min, aimRange.max);
+      }
+    });
+    window.addEventListener("keyup", event => {
+      if (event.code === "Space" && held?.source === "keyboard") {
+        event.preventDefault();
+        release("keyboard");
+      }
+    });
+    window.addEventListener("blur", () => {
+      cancelHold();
+      if (camera) resetHand(camera);
+    });
+    window.addEventListener("pagehide", () => stopCamera("手势已关闭。"));
+    nextGreenWindow();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
